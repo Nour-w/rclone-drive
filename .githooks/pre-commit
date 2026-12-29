@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Block commits whose staged files contain something that looks like a secret.
+# The bracketed characters keep this file from matching its own patterns.
+# Paths are read NUL-separated so names with Arabic or other special characters
+# are scanned too; binary files are scanned as text; an unreadable file blocks.
+set -uo pipefail
+
+readonly PATTERN='GOCSPX[-]|"(refresh|access)[_]token"|ya29[.]|BEGIN [A-Z ]*PRIVATE[ ]KEY|K00[0-9][A-Za-z0-9+/]{27}|AKIA[0-9A-Z]{16}|gh[pousr][_][A-Za-z0-9]{36}|github[_]pat[_]|sk-ant-[a-z]|xox[abprs][-]'
+
+blocked=()
+while IFS= read -r -d '' path; do
+  git cat-file blob ":0:$path" | grep -aqE "$PATTERN"
+  statuses=("${PIPESTATUS[@]}")
+  if (( statuses[1] == 0 )); then
+    blocked+=("$path")
+  elif (( statuses[0] != 0 || statuses[1] > 1 )); then
+    blocked+=("$path (could not be scanned)")
+  fi
+done < <(git diff --cached --name-only -z --diff-filter=ACMR)
+
+if (( ${#blocked[@]} )); then
+  printf 'pre-commit: staged files contain what looks like a secret (token, client secret, API or private key):\n' >&2
+  printf '  %s\n' "${blocked[@]}" >&2
+  printf "Commit blocked. Secrets stay in the owning app's local config, never in git.\n" >&2
+  exit 1
+fi

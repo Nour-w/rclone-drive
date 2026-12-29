@@ -1,0 +1,8 @@
+.env
+.env.*
+!.env.example
+rclone.conf
+*.conf.bak
+client_secret*.json
+token.json
+*.token
